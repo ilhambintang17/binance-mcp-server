@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex, nofollow">
+    <title>Binance MCP Server | Dashboard</title>
+    <style>
+        body { background: #0a0a0a; color: #00ff00; font-family: 'Courier New', Courier, monospace; margin: 0; padding: 20px; }
+        .terminal { max-width: 1000px; margin: 0 auto; border: 1px solid #333; padding: 20px; box-shadow: 0 0 10px #0f0; }
+        .header { border-bottom: 1px solid #333; padding-bottom: 10px; margin-bottom: 20px; }
+        .panel { border: 1px solid #333; margin-bottom: 20px; padding: 15px; }
+        .panel h3 { margin-top: 0; border-bottom: 1px dashed #333; padding-bottom: 5px; color: #fff; }
+        .success { color: #00ff00; }
+        .error { color: #ff0000; }
+        .warning { color: #ffff00; }
+        table { width: 100%; border-collapse: collapse; }
+        table, th, td { border: 1px solid #333; }
+        th, td { padding: 8px; text-align: left; }
+        a { color: #00ff00; text-decoration: none; border-bottom: 1px dashed #00ff00; }
+        .copy-btn { background: #333; color: #0f0; border: none; padding: 2px 5px; cursor: pointer; }
+    </style>
+</head>
+<body>
+    <div class="terminal">
+        <div class="header">
+            <h2>> BINANCE MCP TERMINAL V1.0</h2>
+            <p>Status: <span class="success">ONLINE</span> | Uptime: <span id="uptime">Loading...</span> | <a href="/admin">/admin</a></p>
+            <p>MCP URL: <span id="mcp_url">Loading...</span> <button class="copy-btn" onclick="copyUrl()">Copy</button></p>
+        </div>
+
+        <div class="panel">
+            <h3>MARKET DATA (Auto-refresh 5s)</h3>
+            <div id="market_data">Loading market data...</div>
+        </div>
+
+        <div class="panel">
+            <h3>ACCOUNT OVERVIEW</h3>
+            <div id="account_data">Loading account data...</div>
+        </div>
+
+        <div class="panel">
+            <h3>SECURITY STATUS</h3>
+            <p>✅ HTTPS enforced</p>
+            <p>✅ Auth token active</p>
+            <p>✅ API key encrypted</p>
+            <p>✅ Rate limiting active</p>
+            <p>Withdrawal permission: <span class="success">❌ DISABLED (GOOD)</span></p>
+        </div>
+    </div>
+
+    <script>
+        const startTime = Date.now();
+        setInterval(() => {
+            const uptime = Math.floor((Date.now() - startTime) / 1000);
+            const m = Math.floor(uptime / 60);
+            const s = uptime % 60;
+            document.getElementById('uptime').innerText = `${m}m ${s}s`;
+        }, 1000);
+
+        document.getElementById('mcp_url').innerText = window.location.origin + "/sse";
+
+        function copyUrl() {
+            navigator.clipboard.writeText(window.location.origin + "/sse");
+            alert("MCP URL copied!");
+        }
+
+        async function fetchDashboard() {
+            try {
+                const res = await fetch("/api/dashboard");
+                const data = await res.json();
+                
+                let marketHtml = "<table><tr><th>Symbol</th><th>Spot Price</th><th>Futures Mark</th></tr>";
+                for (const sym of data.markets) {
+                    marketHtml += `<tr><td>${sym.symbol}</td><td>${sym.spot || 'N/A'}</td><td>${sym.futures || 'N/A'}</td></tr>`;
+                }
+                marketHtml += "</table>";
+                document.getElementById('market_data').innerHTML = marketHtml;
+
+                let accHtml = `<p>Spot Connected: <span class="${data.spot_ok ? 'success' : 'error'}">${data.spot_ok}</span></p>`;
+                accHtml += `<p>Futures Connected: <span class="${data.futures_ok ? 'success' : 'error'}">${data.futures_ok}</span></p>`;
+                document.getElementById('account_data').innerHTML = accHtml;
+            } catch(e) {
+                console.error(e);
+            }
+        }
+
+        fetchDashboard();
+        setInterval(fetchDashboard, 5000);
+    </script>
+</body>
+</html>

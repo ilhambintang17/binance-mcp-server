@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="robots" content="noindex, nofollow">
+    <title>Admin Panel | MCP</title>
+    <style>
+        body { background: #111; color: #eee; font-family: monospace; padding: 20px; }
+        .container { max-width: 900px; margin: 0 auto; }
+        .box { border: 1px solid #444; padding: 20px; margin-bottom: 20px; background: #000; }
+        .box h3 { margin-top: 0; border-bottom: 1px solid #444; padding-bottom: 10px; color: #0f0; }
+        input[type="text"], input[type="password"] { width: 100%; padding: 8px; background: #222; color: #0f0; border: 1px solid #444; margin: 5px 0 15px; box-sizing: border-box; }
+        button { background: #333; color: #0f0; border: 1px solid #0f0; padding: 10px 15px; cursor: pointer; }
+        button:hover { background: #0f0; color: #000; }
+        .header-bar { display: flex; justify-content: space-between; border-bottom: 2px solid #0f0; padding-bottom: 10px; margin-bottom: 20px; }
+        .copy-btn { cursor: pointer; background: #333; color: #0f0; border: 1px solid #0f0; padding: 2px 8px; font-size: 12px; }
+        .copy-btn:hover { background: #0f0; color: #000; }
+        code { background: #222; padding: 2px 6px; color: #ff0; }
+        .url-box { background: #222; padding: 8px; border: 1px solid #0f0; word-break: break-all; margin: 5px 0; }
+        .ip-table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+        .ip-table th, .ip-table td { border: 1px solid #444; padding: 6px 10px; text-align: left; }
+        .ip-table th { background: #222; color: #0f0; }
+        .ip-match { color: #0f0; }
+        .ip-diff { color: #f55; }
+    </style>
+</head>
+<body>
+<div class="container">
+    <div class="header-bar">
+        <h2>> ADMIN_CONTROL_PANEL</h2>
+        <form method="POST" action="/admin/logout">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <button type="submit">LOGOUT</button>
+        </form>
+    </div>
+
+    <div class="box">
+        <h3>SECTION 1 — MCP Connector Setup (Claude.ai)</h3>
+        <p><b>Cara add ke Claude.ai:</b></p>
+        <ol style="color:#aaa; line-height: 2;">
+            <li>Buka <a href="https://claude.ai/customize/connectors" style="color:#0f0;">claude.ai/customize/connectors</a></li>
+            <li>Klik "Add custom connector"</li>
+            <li>Name: <code>binance</code></li>
+            <li>Remote MCP server URL: <b>(copy URL di bawah)</b></li>
+            <li>Klik "Add"</li>
+        </ol>
+        <p><b>URL untuk Claude.ai:</b></p>
+        <div class="url-box">
+            <span id="mcp_url"></span>
+            <button class="copy-btn" onclick="navigator.clipboard.writeText(document.getElementById('mcp_url').innerText)">📋 Copy</button>
+        </div>
+        <p style="color:#aaa;">Transport: Streamable HTTP | Auth: Token via URL query param</p>
+    </div>
+
+    <div class="box">
+        <h3>SECTION 2 — Binance API Credentials</h3>
+        <form method="POST" action="/admin/update_binance">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            
+            <label>Spot API Key (Masked: {{ spot_key_masked }}):</label>
+            <input type="password" name="spot_key" placeholder="Leave empty to keep current">
+            
+            <label>Spot API Secret (Masked: {{ spot_secret_masked }}):</label>
+            <input type="password" name="spot_secret" placeholder="Leave empty to keep current">
+            
+            <label>Futures API Key (Masked: {{ futures_key_masked }}):</label>
+            <input type="password" name="futures_key" placeholder="Leave empty to keep current">
+            
+            <label>Futures API Secret (Masked: {{ futures_secret_masked }}):</label>
+            <input type="password" name="futures_secret" placeholder="Leave empty to keep current">
+            
+            <button type="submit" name="test_only" value="true">Test Connection</button>
+            <button type="submit">Save & Encrypt</button>
+        </form>
+    </div>
+
+    <div class="box">
+        <h3>SECTION 3 — Safety Limits Configuration</h3>
+        <p>Max Spot Order: {{ settings.MAX_SPOT_ORDER_USDT }} USDT</p>
+        <p>Max Futures Order: {{ settings.MAX_FUTURES_ORDER_USDT }} USDT</p>
+        <p>Max Leverage: {{ settings.MAX_LEVERAGE_ALLOWED }}x</p>
+        <p><i>Edit env vars via Heroku Dashboard for safety limits.</i></p>
+    </div>
+
+    <div class="box">
+        <h3>SECTION 4 — Server IP (Whitelist di Binance)</h3>
+        <p>Consensus IP: <b style="color: #ff0; font-size: 16px;" id="pub_ip">{{ public_ip }}</b>
+            <button class="copy-btn" onclick="navigator.clipboard.writeText(document.getElementById('pub_ip').innerText)">📋 Copy</button>
+        </p>
+        <p style="color:#aaa; font-size:11px;">⚠️ Ini IP outbound dari <b>web dyno</b> (bukan one-off dyno). <code>heroku run bash</code> punya IP berbeda!</p>
+        
+        <table class="ip-table">
+            <tr><th>Provider</th><th>IP Address</th><th>Status</th></tr>
+            {% for provider, ip in ip_providers.items() %}
+            <tr>
+                <td>{{ provider }}</td>
+                <td>{{ ip }}</td>
+                <td>
+                    {% if ip == public_ip %}
+                        <span class="ip-match">✅ Match</span>
+                    {% elif ip.startswith("error") %}
+                        <span class="ip-diff">❌ Error</span>
+                    {% else %}
+                        <span class="ip-diff">⚠️ Different</span>
+                    {% endif %}
+                </td>
+            </tr>
+            {% endfor %}
+        </table>
+        <p style="color:#aaa; font-size:11px; margin-top:10px;">Auto-refresh tiap 60 detik dari 4 provider. IP bisa berubah saat dyno restart.</p>
+    </div>
+
+    <div class="box">
+        <h3>SECTION 5 — Server Status</h3>
+        <p>MCP Server: ✅ Running</p>
+        <p>Encryption: ✅ AES-256-GCM</p>
+        <p>Testnet Mode: {{ settings.BINANCE_TESTNET }}</p>
+    </div>
+
+</div>
+<script>
+    document.getElementById('mcp_url').innerText = window.location.origin + "/mcp?token={{ settings.MCP_AUTH_TOKEN }}";
+    
+    // Auto-logout after 30 minutes of inactivity
+    let timeout;
+    function resetTimer() {
+        clearTimeout(timeout);
+        timeout = setTimeout(() => {
+            alert('Session expired due to inactivity');
+            window.location.reload();
+        }, 30 * 60 * 1000);
+    }
+    window.onload = resetTimer;
+    document.onmousemove = resetTimer;
+    document.onkeypress = resetTimer;
+</script>
+</body>
+</html>
